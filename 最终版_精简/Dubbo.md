@@ -85,11 +85,6 @@ Dubbo 是一个高性能、轻量级的 Java RPC 框架，用于构建可扩展�
 
 `cluster` 属性在提供者端和消费者端都能配置，实践中更常配在消费者端，因为它决定"我调用失败后怎么办"。
 
-```xml
-<dubbo:reference id="demoService" interface="com.example.DemoService"
-                 cluster="failfast" retries="0" timeout="2000" />
-```
-
 ```yaml
 dubbo:
   consumer:
@@ -98,11 +93,11 @@ dubbo:
 ```
 
 ```java
-@DubboReference(cluster = "failover", retries = 2, timeout = 2000)
+@DubboReference(cluster = "failfast", retries = 0, timeout = 2000)
 private DemoService demoService;
 ```
 
-配置优先级：方法级高于接口级，接口级高于全局（`dubbo:consumer` / `dubbo:provider` 的缺省值）。
+配置优先级：方法级高于接口级，接口级高于全局（`dubbo.consumer` / `dubbo.provider` 的缺省值）。
 
 ### 2.3 进阶了解（可跳过）
 
@@ -131,26 +126,25 @@ Dubbo 采用的是**客户端负载均衡**：由消费端根据地址列表和�
 
 ### 3.2 配置方式
 
-```xml
-<!-- 消费者端：接口级 -->
-<dubbo:reference interface="com.example.DemoService" loadbalance="roundrobin" />
-```
-
 ```yaml
+# 消费者端：接口级通过 parameters 不好表达，推荐直接用注解（见下）
 dubbo:
   consumer:
     loadbalance: random
 ```
 
 ```java
-@DubboReference(loadbalance = "leastactive")
+@DubboReference(loadbalance = "roundrobin")
 private DemoService demoService;
 ```
 
 提供者可以设置权重，权重越高被选中的比例越大：
 
-```xml
-<dubbo:service interface="com.example.DemoService" ref="demoServiceImpl" weight="200" />
+```java
+@DubboService(weight = 200)
+public class DemoServiceImpl implements DemoService {
+    // ...
+}
 ```
 
 ### 3.3 进阶了解（可跳过）
@@ -179,16 +173,6 @@ private DemoService demoService;
 | `check` | 启动时检查提供者是否存在，true 表示不存在直接报错 | true |
 
 ### 4.2 配置示例
-
-```xml
-<dubbo:application name="demo-consumer" />
-<dubbo:registry address="zookeeper://127.0.0.1:2181" />
-
-<dubbo:consumer timeout="3000" retries="1" />
-
-<dubbo:reference id="demoService" interface="com.example.DemoService"
-                 version="1.0.0" cluster="failover" loadbalance="random" />
-```
 
 ```yaml
 dubbo:
@@ -242,12 +226,16 @@ future.whenComplete((retValue, exception) -> {
 });
 ```
 
-若接口仍是同步签名，可以在方法级打开异步：
+若接口仍是同步签名，可以在方法级打开异步（注解属性不支持方法级，方法级通过 yml 配置该引用）：
 
-```xml
-<dubbo:reference id="asyncService" interface="com.example.AsyncService">
-    <dubbo:method name="sayHello" async="true" />
-</dubbo:reference>
+```yaml
+dubbo:
+  consumer:
+    references:
+      AsyncService:
+        methods:
+          - name: sayHello
+            async: true
 ```
 
 ```java
@@ -317,9 +305,14 @@ private DemoService demoService;
 
 **怎么配**（协议级别）：
 
-```xml
-<dubbo:protocol name="dubbo" port="20880"
-                dispatcher="all" threadpool="fixed" threads="200" />
+```yaml
+dubbo:
+  protocol:
+    name: dubbo
+    port: 20880
+    dispatcher: all
+    threadpool: fixed
+    threads: 200
 ```
 
 派发策略 `dispatcher`：
@@ -378,12 +371,13 @@ ext.doSomething();
 
 **怎么用**：
 
-```xml
-<dubbo:reference id="demoService" interface="com.example.DemoService" generic="true" />
-```
-
 ```java
-GenericService demoService = (GenericService) context.getBean("demoService");
+// 方式一：注解方式开启泛化引用（Dubbo 3.x 支持 @DubboReference 泛化属性）
+@DubboReference(interfaceName = "com.example.DemoService", generic = true)
+private GenericService demoService;
+
+// 方式二：从 Spring 容器中取出该 Bean（上一步注入的即 GenericService）
+GenericService demoService = context.getBean(GenericService.class);
 
 Map<String, Object> person = new HashMap<>();
 person.put("name", "user_a");
@@ -411,6 +405,6 @@ Object result = demoService.$invoke(
 ## 参考资料
 
 - Apache Dubbo 官方文档：用户指南（集群容错、负载均衡、线程模型、异步调用、泛化调用）
-- Apache Dubbo 官方文档：配置参考手册（dubbo:reference、dubbo:consumer、dubbo:protocol 的缺省值）
+- Apache Dubbo 官方文档：配置参考手册（application/protocol/consumer/references 等配置项的缺省值）
 - Apache Dubbo 官方文档：注册中心参考手册（Redis、Multicast）、扩展点开发指南
 - Apache Dubbo 项目主页（Apache 软件基金会顶级项目）
